@@ -37,8 +37,27 @@ CATEGORY_KEYWORDS = {
 
 app = FastAPI(title="Campus Rec & Moderation")
 app.mount("/static", StaticFiles(directory=os.path.join(BASE, "app", "static")), name="static")
-ENGINE = {"rec": None, "llm": llm_client.LLMClient(), "cache": {}, "audit": [], "fresh": []}
+ENGINE = {
+    "rec": None, "llm": llm_client.LLMClient(), "cache": {}, "audit": [], "fresh": [],
+    "timing": [], "cache_hit": 0, "cache_miss": 0,
+}
 SIM_EPS = 1e-9
+TIMING_MAX = 5000
+
+
+def _record_timing(stage, started):
+    ENGINE["timing"].append({
+        "stage": stage,
+        "ms": round((time.perf_counter() - started) * 1000, 3),
+    })
+    if len(ENGINE["timing"]) > TIMING_MAX:
+        del ENGINE["timing"][:len(ENGINE["timing"]) - TIMING_MAX]
+
+
+def _quantile(values, q):
+    if not values:
+        return None
+    return round(float(np.percentile(values, q * 100)), 3)
 
 
 def _known_users():
@@ -183,6 +202,10 @@ def _warm():
     started = time.perf_counter()
     ENGINE["rec"] = RC.ItemKNN(topk=30).fit(R)
     ENGINE["warm_sec"] = round(time.perf_counter() - started, 3)
+    # 预先算好 320x60 的打分矩阵，普通请求不再重复矩阵乘法。
+    score_started = time.perf_counter()
+    ENGINE["S"] = ENGINE["rec"].score(R)
+    ENGINE["score_sec"] = round(time.perf_counter() - score_started, 4)
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -225,6 +248,8 @@ def publish(body: dict):
     R = np.pad(R, ((0, 0), (0, 1)))
     if ENGINE.get("rec") is not None and hasattr(ENGINE["rec"], "S_"):
         ENGINE["rec"].S_ = np.pad(ENGINE["rec"].S_, ((0, 1), (0, 1)))
+    if ENGINE.get("S") is not None:
+        ENGINE["S"] = np.pad(ENGINE["S"], ((0, 0), (0, 1)))
     ENGINE["fresh"].append({
         "col": col,
         "item_id": item_id,
@@ -238,18 +263,63 @@ def publish(body: dict):
 
 
 @app.get("/api/recommend")
-def recommend(user_id: str, k: int = 10):
+def recommend(user_id: str, k: int = 10, nocache: int = 0, recompute: int = 0):
+    """Top-K 推荐。
+
+    recompute=1 是压测对照路径，强制每次重算打分矩阵，且不读写结果缓存；
+    nocache=1 只绕过结果缓存，仍复用启动时预热的打分矩阵。
+    """
     if user_id not in _known_users():
         raise HTTPException(404, "user not found")
     if k < 1 or k > 50:
         raise HTTPException(400, "k must be between 1 and 50")
     cache_key = f"{user_id}:{k}"
-    if cache_key in ENGINE["cache"]:
-        return JSONResponse(ENGINE["cache"][cache_key])
-    S = ENGINE["rec"].score(R)
-    out = _build_recommend(user_id, k, S)
+
+    if recompute:
+        ENGINE["cache_miss"] += 1
+        started = time.perf_counter()
+        scores = ENGINE["rec"].score(R)
+        out = _build_recommend(user_id, k, scores)
+        _record_timing("recompute", started)
+        return JSONResponse(out)
+
+    if not nocache and cache_key in ENGINE["cache"]:
+        ENGINE["cache_hit"] += 1
+        started = time.perf_counter()
+        out = ENGINE["cache"][cache_key]
+        _record_timing("cache_hit", started)
+        return JSONResponse(out)
+
+    ENGINE["cache_miss"] += 1
+    started = time.perf_counter()
+    out = _build_recommend(user_id, k, ENGINE["S"])
+    _record_timing("compute", started)
     ENGINE["cache"][cache_key] = out
     return JSONResponse(out)
+
+
+@app.get("/api/recommend_batch")
+def recommend_batch(user_ids: str, k: int = 10, nocache: int = 0):
+    """一次请求返回多个用户的推荐，共享同一次启动时算好的打分矩阵。"""
+    ids = [uid.strip() for uid in user_ids.split(",") if uid.strip()]
+    bad = [uid for uid in ids if uid not in _known_users()]
+    if bad:
+        raise HTTPException(404, f"user not found: {bad}")
+    if not ids:
+        raise HTTPException(400, "user_ids is empty")
+    started = time.perf_counter()
+    results = {}
+    for uid in ids:
+        cache_key = f"{uid}:{k}"
+        if not nocache and cache_key in ENGINE["cache"]:
+            ENGINE["cache_hit"] += 1
+            results[uid] = ENGINE["cache"][cache_key]
+            continue
+        ENGINE["cache_miss"] += 1
+        results[uid] = _build_recommend(uid, k, ENGINE["S"])
+        ENGINE["cache"][cache_key] = results[uid]
+    _record_timing("batch", started)
+    return JSONResponse({"n": len(ids), "results": results})
 
 
 @app.get("/api/audit")
@@ -259,6 +329,18 @@ def audit(limit: int = 20):
 
 @app.get("/api/stats")
 def stats():
+    by_stage = {}
+    for row in ENGINE["timing"]:
+        by_stage.setdefault(row["stage"], []).append(row["ms"])
+    stages = {
+        name: {
+            "n": len(values),
+            "p50_ms": _quantile(values, 0.50),
+            "p95_ms": _quantile(values, 0.95),
+        }
+        for name, values in sorted(by_stage.items())
+    }
+    all_ms = [row["ms"] for row in ENGINE["timing"]]
     return {
         "users": N_U,
         "items": len(DATA["items"]),
@@ -267,6 +349,13 @@ def stats():
         "llm_model": ENGINE["llm"].model,
         "fresh_items": len(ENGINE["fresh"]),
         "cache_size": len(ENGINE["cache"]),
+        "cache_hit": ENGINE["cache_hit"],
+        "cache_miss": ENGINE["cache_miss"],
+        "warm_sec": ENGINE.get("warm_sec"),
+        "score_sec": ENGINE.get("score_sec"),
+        "timing_n": len(all_ms),
+        "timing_p95_ms": _quantile(all_ms, 0.95),
+        "stages": stages,
     }
 
 
