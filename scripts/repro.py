@@ -425,11 +425,18 @@ def exp_audit(cfg: dict, out_dir: Path, log) -> dict:
     return result
 
 
+def exp_bench(cfg: dict, out_dir: Path, log) -> dict:
+    import bench
+
+    return bench.run(cfg, out_dir, log)
+
+
 EXPERIMENTS = {
     "lr": ("lr_grid.json", exp_lr),
     "kmeans": ("kmeans_grid.json", exp_kmeans),
     "socialmf": ("socialmf_cold.json", exp_socialmf),
     "audit": ("audit_eval.json", exp_audit),
+    "bench": ("bench.json", exp_bench),
 }
 
 
