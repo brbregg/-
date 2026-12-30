@@ -238,9 +238,133 @@ def exp_kmeans(cfg: dict, out_dir: Path, log) -> dict:
     }
 
 
+def _leave_out(R, ratio=0.2, seed=42):
+    rng = np.random.default_rng(seed)
+    Rtr, Rte = np.zeros_like(R), np.zeros_like(R)
+    for i in range(R.shape[0]):
+        idx = np.where(R[i] > 0)[0]
+        if len(idx) < 2:
+            Rtr[i, idx] = R[i, idx]
+            continue
+        rng.shuffle(idx)
+        cut = max(1, int(len(idx) * ratio))
+        Rte[i, idx[:cut]] = 1.0
+        Rtr[i, idx[cut:]] = 1.0
+    return Rtr, Rte
+
+
+def _cold_p10(S, Rtr, Rte, users, k=10):
+    hit = 0.0
+    for i in users:
+        cand = [j for j in np.argsort(S[i])[::-1] if Rtr[i, j] == 0][:k]
+        hit += float(Rte[i, cand].sum())
+    return float(hit / (len(users) * k))
+
+
+def exp_socialmf(cfg: dict, out_dir: Path, log) -> dict:
+    """自然冷启动复现 + 社交邻居画像/物品扩散改进。"""
+    import data as D
+    import recommend as RC
+
+    data = D.load_all(str(ROOT / "data"))
+    users = data["users"]
+    n_users = len(users)
+    R = D.build_matrix(data["inter"], n_users, len(data["items"]))
+    W = np.zeros((n_users, n_users), dtype=np.float32)
+    for a, b, weight in D.social_edges(data["social"], n_users):
+        W[a, b] = W[b, a] = weight
+    Rtr, Rte = _leave_out(R, 0.2, int(cfg.get("split_seed", 42)))
+
+    natural_cold = np.where((Rtr > 0).sum(axis=1) < 3)[0]
+    itemknn = RC.ItemKNN(topk=30).fit(Rtr)
+    natural = {
+        "cold_users": int(len(natural_cold)),
+        "interaction_distribution": {
+            str(n): int(((Rtr[natural_cold] > 0).sum(axis=1) == n).sum())
+            for n in range(3)
+        },
+        "itemknn_p10": round(_cold_p10(itemknn.score(Rtr), Rtr, Rte, natural_cold), 4),
+    }
+    base_model = RC.SocialMF(k=16, epochs=40, alpha=0.6, seed=42).fit(Rtr, W)
+    natural["socialmf_p10"] = round(
+        _cold_p10(base_model.score(Rtr), Rtr, Rte, natural_cold), 4)
+
+    alpha_sweep = []
+    for alpha in [0.0, 0.1, 0.3, 0.6, 1.0, 2.0]:
+        model = RC.SocialMF(k=16, epochs=40, alpha=alpha, seed=42).fit(Rtr, W)
+        value = _cold_p10(model.score(Rtr), Rtr, Rte, natural_cold)
+        alpha_sweep.append({"alpha": alpha, "cold_p10": round(value, 4)})
+        log(f"natural cold alpha={alpha:<4} p10={value:.4f}")
+
+    forced = {"socialmf": [], "neighbor_profile": [], "neighbor_item_diffusion": []}
+    seeds = [int(s) for s in cfg.get("forced_seeds", [42, 43, 44, 45, 46])]
+    for seed in seeds:
+        rng = np.random.default_rng(seed)
+        cold = rng.choice(n_users, int(cfg.get("forced_n_cold", 20)), replace=False)
+        Rtr_f = Rtr.copy()
+        Rtr_f[cold] = 0.0
+
+        model = RC.SocialMF(k=16, epochs=40, alpha=0.1, seed=seed).fit(Rtr_f, W)
+        forced["socialmf"].append(
+            _cold_p10(model.score(Rtr_f), Rtr_f, Rte, cold))
+
+        denom = W[cold].sum(axis=1, keepdims=True) + 1e-9
+        neighbor = (W[cold] @ Rtr_f) / denom
+        S_nb = np.zeros_like(Rtr_f)
+        S_nb[cold] = neighbor
+        forced["neighbor_profile"].append(
+            _cold_p10(S_nb, Rtr_f, Rte, cold))
+
+        B = (Rtr_f > 0).astype(np.float32)
+        norm = np.linalg.norm(B, axis=0) + 1e-9
+        S_item = (B.T @ B) / (norm[:, None] * norm[None, :] + 1e-9)
+        np.fill_diagonal(S_item, 0.0)
+        S_diff = np.zeros_like(Rtr_f)
+        S_diff[cold] = neighbor @ S_item
+        forced["neighbor_item_diffusion"].append(
+            _cold_p10(S_diff, Rtr_f, Rte, cold))
+        log(f"forced seed={seed} socialmf={forced['socialmf'][-1]:.4f} "
+            f"neighbor={forced['neighbor_profile'][-1]:.4f} "
+            f"neighbor+item={forced['neighbor_item_diffusion'][-1]:.4f}")
+
+    forced_summary = {}
+    for name, values in forced.items():
+        forced_summary[name] = {
+            "mean": round(float(np.mean(values)), 4),
+            "std": round(float(np.std(values, ddof=1)), 4),
+            "runs": [round(float(v), 4) for v in values],
+        }
+
+    given_path = ROOT / "reports" / "recommend.json"
+    given = None
+    if given_path.exists():
+        given = json.loads(given_path.read_text(encoding="utf-8"))
+
+    log(f"自然冷用户 {len(natural_cold)} 人；ItemKNN={natural['itemknn_p10']} "
+        f"SocialMF={natural['socialmf_p10']}；"
+        f"强制全冷 neighbor+item={forced_summary['neighbor_item_diffusion']['mean']}")
+    write_csv(out_dir / "curve_alpha.csv", ["alpha", "cold_p10"],
+              [[row["alpha"], row["cold_p10"]] for row in alpha_sweep])
+    return {
+        "natural_cold": natural,
+        "alpha_sweep": alpha_sweep,
+        "forced_cold": forced_summary,
+        "given_baseline_requested": given,
+        "protocol": {
+            "natural": "按训练集交互数 < 3 识别自然冷用户；与 reports/recommend.json 口径一致。",
+            "forced": "每个 seed 随机抽 20 个用户，将其训练交互全部置零，仅保留社交边和留出测试集；"
+                      "报告 5 个 seed 的均值±样本标准差。",
+        },
+        "notes": "自然冷与强制全冷是两套人群与处理协议，数值不可直接互换；"
+                 "改进方案只用于冷用户，不改变温用户排序。",
+        "curves": ["curve_alpha.csv"],
+    }
+
+
 EXPERIMENTS = {
     "lr": ("lr_grid.json", exp_lr),
     "kmeans": ("kmeans_grid.json", exp_kmeans),
+    "socialmf": ("socialmf_cold.json", exp_socialmf),
 }
 
 
