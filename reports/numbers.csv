@@ -1,0 +1,43 @@
+id,report_section,metric,value,command,seed,output
+N01,5.1 基线,LR 最优 Macro-F1,0.8235,ml/train.py --supervised,7,reports/supervised.json
+N02,5.1 基线,NB Macro-F1,0.8999,ml/train.py --supervised,7,reports/supervised.json
+N03,5.2 基线,K-Means 轮廓系数 k=2,0.1432,ml/train.py --cluster,42,reports/cluster.json
+N04,6.1 基线,ItemKNN P@10,0.2153,ml/train.py --recommend,42,reports/recommend.json
+N05,6.1 基线,MF P@10,0.1781,ml/train.py --recommend,42,reports/recommend.json
+N06,6.1 基线,SocialMF P@10,0.1422,ml/train.py --recommend,42,reports/recommend.json
+N07,6.2 基线,SocialMF 自然冷启动 P@10,0.01,ml/train.py --recommend,42,reports/recommend.json
+N08,7.2 基线,审核 Accuracy,0.8250,ml/train.py --llm,42,reports/llm.json
+N09,7.2 基线,审核 Macro-F1,0.8091,ml/train.py --llm,42,reports/llm.json
+N10,7.2 基线,证据可回溯,96/200,ml/train.py --llm,42,reports/llm.json
+N11,5.1 实验,LR 最高 C=1.0 Macro-F1,0.9067,scripts/repro.py --experiment lr,42,runs/lr_grid/metrics.json
+N12,5.1 实验,LR 1-SE 选择 C=0.1 Macro-F1,0.8964,scripts/repro.py --experiment lr,42,runs/lr_grid/metrics.json
+N13,5.1 实验,LR 选择配置 Accuracy,0.9041,scripts/repro.py --experiment lr,42,runs/lr_grid/metrics.json
+N14,5.1 实验,文本特征维数,453,scripts/repro.py --experiment lr,42,runs/lr_grid/metrics.json
+N15,5.2 实验,K-Means k=4 轮廓系数,0.2989,scripts/repro.py --experiment kmeans,42,runs/kmeans_grid/metrics.json
+N16,5.2 实验,K-Means k=4 簇大小,"111/52/91/66",scripts/repro.py --experiment kmeans,42,runs/kmeans_grid/metrics.json
+N17,6.1 实验,ItemKNN P@10,0.2153,scripts/repro.py --experiment recommend,42,runs/rec_compare/metrics.json
+N18,6.1 实验,MF P@10,0.1791,scripts/repro.py --experiment recommend,42,runs/rec_compare/metrics.json
+N19,6.1 实验,SocialMF P@10,0.1856,scripts/repro.py --experiment recommend,42,runs/rec_compare/metrics.json
+N20,6.2 实验,自然冷 ItemKNN P@10,0.045,scripts/repro.py --experiment socialmf,42,runs/socialmf_cold/metrics.json
+N21,6.2 实验,自然冷 SocialMF P@10,0.025,scripts/repro.py --experiment socialmf,42,runs/socialmf_cold/metrics.json
+N22,6.3 实验,强制全冷 SocialMF P@10,0.034,scripts/repro.py --experiment socialmf,42-46,runs/socialmf_cold/metrics.json
+N23,6.3 实验,强制全冷 邻居画像 P@10,0.077,scripts/repro.py --experiment socialmf,42-46,runs/socialmf_cold/metrics.json
+N24,6.3 实验,强制全冷 邻居+物品扩散 P@10,0.086,scripts/repro.py --experiment socialmf,42-46,runs/socialmf_cold/metrics.json
+N25,7.2 实验,审核 Accuracy,0.9200,scripts/repro.py --experiment audit,42,runs/audit_eval/metrics.json
+N26,7.2 实验,审核 Macro-F1,0.9147,scripts/repro.py --experiment audit,42,runs/audit_eval/metrics.json
+N27,7.2 实验,证据可回溯,200/200,scripts/repro.py --experiment audit,42,runs/audit_eval/metrics.json
+N28,8 实验,优化前每请求重算 P95/ms,0.705,scripts/repro.py --experiment bench,42,runs/bench/metrics.json
+N29,8 实验,优化后首次构建 P95/ms,0.200,scripts/repro.py --experiment bench,42,runs/bench/metrics.json
+N30,8 实验,优化后缓存命中 P95/ms,0.173,scripts/repro.py --experiment bench,42,runs/bench/metrics.json
+N31,8 实验,P95 提升倍数,4.08,scripts/repro.py --experiment bench,42,runs/bench/metrics.json
+N32,8 实验,批处理每用户耗时/ms,0.1767,scripts/repro.py --experiment bench,42,runs/bench/metrics.json
+N33,9.1 选做,ItemKNN 覆盖率,1.0000,scripts/repro.py --experiment diversity,42,runs/diversity/metrics.json
+N34,9.1 选做,ItemKNN ILD,0.3943,scripts/repro.py --experiment diversity,42,runs/diversity/metrics.json
+N35,9.1 选做,ItemKNN 新颖性,1.8391,scripts/repro.py --experiment diversity,42,runs/diversity/metrics.json
+N36,7.3 选做,干净文本 Accuracy,0.9200,scripts/repro.py --experiment robustness,42,runs/robustness/metrics.json
+N37,7.3 选做,命中词插入空格 Accuracy,0.6750,scripts/repro.py --experiment robustness,42,runs/robustness/metrics.json
+N38,7.3 选做,去空格归一化 Accuracy,0.9200,scripts/repro.py --experiment robustness,42,runs/robustness/metrics.json
+N39,7.3 选做,干净非 normal 样本逃逸率,0.5439,scripts/repro.py --experiment robustness,42,runs/robustness/metrics.json
+N40,10.2 测试,单元测试通过数,8,python -m unittest discover -s tests -v,42,tests/test_core.py
+N41,4.2 核验,修正核验项数,6,python scripts/verify_fixes.py,42,runs/fix_verification/report.json
+N42,10.3 提交,新增交替提交数,40,git log,42,git history
