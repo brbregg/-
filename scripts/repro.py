@@ -445,6 +445,10 @@ def exp_diversity(cfg: dict, out_dir: Path, log) -> dict:
     }
     popularity = R.sum(axis=0)
     labels = data["items"]
+    B = (R > 0).astype(np.float32)
+    norm = np.linalg.norm(B, axis=0) + 1e-9
+    S_item = (B.T @ B) / (norm[:, None] * norm[None, :] + 1e-9)
+    np.fill_diagonal(S_item, 0.0)
     results = {}
     for name, model in algorithms.items():
         scores = model.score(R)
@@ -459,10 +463,7 @@ def exp_diversity(cfg: dict, out_dir: Path, log) -> dict:
                 sims = []
                 for a in range(len(ranked)):
                     for b in range(a + 1, len(ranked)):
-                        if name == "itemknn":
-                            sims.append(float(model.S_[ranked[a], ranked[b]]))
-                        else:
-                            sims.append(0.0)
+                        sims.append(float(S_item[ranked[a], ranked[b]]))
                 ilds.append(float(1.0 - np.mean(sims)))
             novelties.append(float(np.mean([
                 -np.log2((popularity[j] + 1.0) / (R.shape[0] + 1.0))
