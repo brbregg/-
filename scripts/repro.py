@@ -560,6 +560,51 @@ def exp_robustness(cfg: dict, out_dir: Path, log) -> dict:
     return result
 
 
+def exp_recommend(cfg: dict, out_dir: Path, log) -> dict:
+    """修复后四种推荐算法的全量 P@10 / R@10 / 冷启动对比。"""
+    import data as D
+    import recommend as RC
+
+    data = D.load_all(str(ROOT / "data"))
+    users = data["users"]
+    R = D.build_matrix(data["inter"], len(users), len(data["items"]))
+    W = np.zeros((len(users), len(users)), dtype=np.float32)
+    for a, b, weight in D.social_edges(data["social"], len(users)):
+        W[a, b] = W[b, a] = weight
+    Rtr, Rte = _leave_out(R, 0.2, int(cfg.get("split_seed", 42)))
+    epochs = int(cfg.get("epochs", 40))
+    models = {
+        "popularity": RC.Popularity(),
+        "itemknn": RC.ItemKNN(topk=30),
+        "mf": RC.MF(k=16, epochs=epochs, seed=42),
+        "socialmf": RC.SocialMF(k=16, epochs=epochs, alpha=0.6, seed=42),
+    }
+    results = {}
+    for name, model in models.items():
+        started = time.perf_counter()
+        if name == "socialmf":
+            model.fit(Rtr, W)
+        else:
+            model.fit(Rtr)
+        scores = model.score(Rtr)
+        cold_p10, cold_users = RC.cold_start_users(Rtr, Rte, scores, 10)
+        results[name] = {
+            "p@10": round(RC.precision_at_k(Rtr, Rte, scores, 10), 4),
+            "r@10": round(RC.recall_at_k(Rtr, Rte, scores, 10), 4),
+            "cold_p@10": round(cold_p10, 4),
+            "cold_users": int(cold_users),
+            "sec": round(time.perf_counter() - started, 2),
+        }
+        log(f"{name}: p@10={results[name]['p@10']} r@10={results[name]['r@10']} "
+            f"cold_p@10={results[name]['cold_p@10']} cold_users={results[name]['cold_users']}")
+    return {
+        "models": results,
+        "protocol": "按用户 8:2 留出（seed=42）；候选排除训练集已交互物品；"
+                    "冷用户按训练交互数 < 3 识别。",
+        "note": "SocialMF 已修正社交正则方向与邻居归一化；MF/SocialMF 的 SGD 使用更新前因子。",
+    }
+
+
 EXPERIMENTS = {
     "lr": ("lr_grid.json", exp_lr),
     "kmeans": ("kmeans_grid.json", exp_kmeans),
@@ -568,6 +613,7 @@ EXPERIMENTS = {
     "bench": ("bench.json", exp_bench),
     "diversity": ("diversity.json", exp_diversity),
     "robustness": ("robustness.json", exp_robustness),
+    "recommend": ("rec_compare.json", exp_recommend),
 }
 
 
