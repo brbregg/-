@@ -57,8 +57,11 @@ class MF:
                 idx = np.where(R[i] > 0)[0]
                 for j in idx:
                     err = R[i, j] - self.P_[i] @ self.Q_[j]
-                    self.P_[i] += self.lr * (err * self.Q_[j] - self.lam * self.P_[i])
-                    self.Q_[j] += self.lr * (err * self.P_[i] - self.lam * self.Q_[j])
+                    # 两个因子都用更新前的 P/Q，避免同一次 SGD 中相互污染。
+                    p_old = self.P_[i].copy()
+                    q_old = self.Q_[j].copy()
+                    self.P_[i] += self.lr * (err * q_old - self.lam * self.P_[i])
+                    self.Q_[j] += self.lr * (err * p_old - self.lam * self.Q_[j])
         return self
 
     def score(self, R):
@@ -88,12 +91,14 @@ class SocialMF:
                 idx = np.where(R[i] > 0)[0]
                 for j in idx:
                     err = R[i, j] - self.P_[i] @ self.Q_[j]
-                    self.P_[i] += self.lr * (err * self.Q_[j] - self.lam * self.P_[i])
-                    self.Q_[j] += self.lr * (err * self.P_[i] - self.lam * self.Q_[j])
-                # 社交正则: 让关系紧密的用户向量彼此靠近
+                    p_old = self.P_[i].copy()
+                    q_old = self.Q_[j].copy()
+                    self.P_[i] += self.lr * (err * q_old - self.lam * self.P_[i])
+                    self.Q_[j] += self.lr * (err * p_old - self.lam * self.Q_[j])
+                # 社交正则按邻居数归一化后做梯度下降：使关系紧密的用户向量靠近。
                 if D[i] > 0:
-                    diff = (W[i][:, None] * (self.P_[i] - self.P_)).sum(axis=0)
-                    self.P_[i] += self.lr * self.alpha * diff
+                    diff = (W[i][:, None] * (self.P_[i] - self.P_)).sum(axis=0) / D[i]
+                    self.P_[i] -= self.lr * self.alpha * diff
         return self
 
     def score(self, R):
