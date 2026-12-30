@@ -39,14 +39,25 @@ def train_test_split(rows, test_ratio=0.2, seed=42):
     return [rows[i] for i in idx[:cut]], [rows[i] for i in idx[cut:]]
 
 
-def build_text_matrix(texts):
-    """词袋 + 二元特征, 返回 X, y, vocab。"""
-    vocab = {w: i for i, w in enumerate(
-        sorted({c for t in texts for c in t["text"]}))}
+def build_text_matrix(texts, use_bigram=True):
+    """词袋 + 二元特征, 返回 X, y, vocab。
+
+    一元特征为单字；默认再加入相邻两字组成的二元特征（bigram）。二元特征
+    能保留“微信”“代写”“身份证”等连续线索，避免单字袋丢失短语信息。
+    设置 ``use_bigram=False`` 可作为只含一元的消融对照。
+    """
+    rows = []
+    for t in texts:
+        s = t["text"]
+        feats = list(s)
+        if use_bigram:
+            feats.extend(a + b for a, b in zip(s, s[1:]))
+        rows.append(feats)
+    vocab = {w: i for i, w in enumerate(sorted({x for row in rows for x in row}))}
     X = np.zeros((len(texts), len(vocab)), dtype=np.float32)
-    for i, t in enumerate(texts):
-        for c in t["text"]:
-            X[i, vocab[c]] += 1.0
+    for i, row in enumerate(rows):
+        for feature in row:
+            X[i, vocab[feature]] += 1.0
     labels = sorted({t["label"] for t in texts})
     y = np.array([labels.index(t["label"]) for t in texts])
     return X, y, vocab, labels
