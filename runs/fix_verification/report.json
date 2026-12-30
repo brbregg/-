@@ -1,0 +1,46 @@
+{
+  "bigram_features": {
+    "ok": true,
+    "dim_unigram": 153,
+    "dim_bigram": 453
+  },
+  "context_field": {
+    "ok": true,
+    "header": [
+      "user_id",
+      "item_id",
+      "hour",
+      "device",
+      "is_evening"
+    ],
+    "rows": 5290
+  },
+  "lr_gradient_scale": {
+    "ok": true,
+    "max_weight_gap_after_duplication": 5.551115123125783e-17
+  },
+  "socialmf_regradient": {
+    "ok": true,
+    "distance_before": 1.0,
+    "distance_after": 0.005624197842853655
+  },
+  "llm_evidence": {
+    "ok": true,
+    "model": "mock-rule",
+    "label": "ad",
+    "evidence": [
+      {
+        "span": "专业代写，课程资料包过，加微信",
+        "start": 0,
+        "end": 15,
+        "reason": "命中线索：代写、包过、微信"
+      }
+    ]
+  },
+  "llm_retry_fallback": {
+    "ok": true,
+    "attempts": 3,
+    "degraded": true,
+    "fallback_label": "ad"
+  }
+}
