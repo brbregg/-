@@ -1,0 +1,17 @@
+{
+  "ok": true,
+  "checks": {
+    "verify_fixes": {
+      "command": "-X utf8 scripts/verify_fixes.py",
+      "returncode": 0,
+      "stdout": "bigram_features: ok=True\ncontext_field: ok=True\nlr_gradient_scale: ok=True\nsocialmf_regradient: ok=True\nllm_evidence: ok=True\nllm_retry_fallback: ok=True\n",
+      "stderr": ""
+    },
+    "unit_tests": {
+      "command": "-X utf8 -m unittest discover -s tests -v",
+      "returncode": 0,
+      "stdout": "",
+      "stderr": "test_cache_and_recompute_consistent (test_core.ApiCoreTests.test_cache_and_recompute_consistent) ... ok\ntest_recommend_excludes_seen_items (test_core.ApiCoreTests.test_recommend_excludes_seen_items) ... ok\ntest_bigram_features (test_core.DataAndModelTests.test_bigram_features) ... ok\ntest_context_field (test_core.DataAndModelTests.test_context_field) ... ok\ntest_evidence_spans_are_slices (test_core.DataAndModelTests.test_evidence_spans_are_slices) ... ok\ntest_lr_gradient_is_averaged (test_core.DataAndModelTests.test_lr_gradient_is_averaged) ... ok\ntest_retry_and_fallback (test_core.DataAndModelTests.test_retry_and_fallback) ... ok\ntest_social_regularization_pulls_neighbors (test_core.DataAndModelTests.test_social_regularization_pulls_neighbors) ... ok\n\n----------------------------------------------------------------------\nRan 8 tests in 0.570s\n\nOK\n"
+    }
+  }
+}
