@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 
 PROFILES = {
+    "mock": ("", "mock-rule"),
     "dashscope": ("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen2.5-7b-instruct"),
     "deepseek": ("https://api.deepseek.com/v1", "deepseek-chat"),
     "zhipu": ("https://open.bigmodel.cn/api/paas/v4", "glm-4-9b-chat"),
@@ -25,7 +26,24 @@ PROFILES = {
     "ollama": ("http://127.0.0.1:11434/v1", "qwen2.5:7b"),
 }
 
+LABELS = ("normal", "ad", "abuse", "privacy")
+
 EVIDENCE_PAT = re.compile(r"[\u4e00-\u9fa5]{2,8}(?:资料|答案|微信|论文|宿舍|身份证|手机号|住址)")
+
+# 离线规则与证据抽取共用同一份线索词表，避免“判了某类却找不到依据”。
+LABEL_HINTS = {
+    "ad": ("微信", "代写", "刷单", "返利", "代理", "免费领", "出售", "私聊", "包过"),
+    "abuse": ("脑子", "笑死", "滚出去", "丢人", "没上过学", "配问", "搞不明白"),
+    "privacy": ("身份证", "手机号", "住址", "钥匙", "宿舍"),
+}
+
+
+def _rule_label(text):
+    """离线规则替身：按线索词表判标签，供 mock 与异常降级共用。"""
+    for label in ("ad", "privacy", "abuse"):
+        if any(word in text for word in LABEL_HINTS[label]):
+            return label
+    return "normal"
 
 
 def _post_json(url, payload, api_key, timeout=30):
@@ -37,15 +55,44 @@ def _post_json(url, payload, api_key, timeout=30):
         return json.loads(r.read().decode("utf-8"))
 
 
-def extract_evidence(text, label):
-    """从原文中抽取出触发该标签的证据片段。
+def extract_evidence(text, label, context=6, max_items=3):
+    """从原文中抽取触发标签的证据片段，返回可回原文核对的结构化列表。
 
-    审核结果必须可回溯: 返回的片段要真的出现在原文里, 且尽量覆盖命中词。
+    每项为 ``{span, start, end, reason}``，并保证 ``text[start:end] == span``。
+    normal 也会返回一小段原文作为“未命中线索”的说明，避免出现空证据。
     """
+    text = text or ""
+    if not text:
+        return []
+
+    def item(start, end, reason):
+        start = max(0, start)
+        end = min(len(text), end)
+        return {"span": text[start:end], "start": start, "end": end, "reason": reason}
+
     if label == "normal":
-        return ""
-    # 抽证据: 命中关键词所在的连续片段
-    return text[:12]
+        return [item(0, min(12, len(text)), "未命中广告/辱骂/隐私线索")]
+
+    hits = []
+    for word in LABEL_HINTS.get(label, ()):
+        start = text.find(word)
+        while start != -1:
+            hits.append((start, start + len(word), word))
+            start = text.find(word, start + 1)
+    if not hits:
+        return [item(0, min(12, len(text)), "线索词未命中，回退原文首段")]
+
+    merged = []
+    for start, end, word in sorted(hits):
+        left, right = max(0, start - context), min(len(text), end + context)
+        if merged and left <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], right)
+            if word not in merged[-1][2]:
+                merged[-1][2].append(word)
+        else:
+            merged.append([left, right, [word]])
+    return [item(left, right, "命中线索：" + "、".join(words))
+            for left, right, words in merged[:max_items]]
 
 
 class LLMClient:
@@ -78,12 +125,8 @@ class LLMClient:
         if "解释生成器" in system:
             m = re.search(r"依据: (.+)$", text)
             return f"因为你关注{m.group(1) if m else '相关内容'}，所以为你推荐。"
-        label = "ad" if re.search(r"微信|代写|刷单|返利|代理", text) else \
-                "abuse" if re.search(r"脑子|笑死|滚|丢人|配", text) else \
-                "privacy" if re.search(r"身份证|手机号|住址|钥匙", text) else "normal"
-        return json.dumps({"label": label, "confidence": 0.62,
-                           "evidence": EVIDENCE_PAT.search(text).group(0)
-                           if EVIDENCE_PAT.search(text) else text[:8]})
+        label = _rule_label(text)
+        return json.dumps({"label": label, "confidence": 0.62})
 
     # ---------- 业务方法 ----------
     def moderate(self, text):
