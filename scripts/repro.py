@@ -361,10 +361,75 @@ def exp_socialmf(cfg: dict, out_dir: Path, log) -> dict:
     }
 
 
+def exp_audit(cfg: dict, out_dir: Path, log) -> dict:
+    """审核 Accuracy / Macro-F1 / 证据回溯率 / 重试与降级统计。"""
+    import data as D
+    import llm_client
+
+    data = D.load_all(str(ROOT / "data"))
+    n = int(cfg.get("n_samples", 200))
+    texts = data["texts"][:n]
+    client = llm_client.LLMClient()
+    preds = [client.moderate(row["text"]) for row in texts]
+    y = np.array([row["label"] for row in texts])
+    pred = np.array([row["label"] for row in preds])
+    labels = sorted(set(y.tolist()))
+
+    traceable = 0
+    hit_spans = normal_spans = fallback_spans = 0
+    for row, result in zip(texts, preds):
+        evidence = result.get("evidence") or []
+        if evidence and all(
+                row["text"][e["start"]:e["end"]] == e["span"] for e in evidence):
+            traceable += 1
+        for item in evidence:
+            reason = str(item.get("reason", ""))
+            if reason.startswith("命中线索"):
+                hit_spans += 1
+            elif reason.startswith("未命中"):
+                normal_spans += 1
+            elif "回退" in reason:
+                fallback_spans += 1
+
+    confusion = []
+    for actual in labels:
+        confusion.append([
+            int(((y == actual) & (pred == predicted)).sum()) for predicted in labels
+        ])
+    write_csv(out_dir / "confusion.csv", ["actual\\pred", *labels], 
+              [[label, *row] for label, row in zip(labels, confusion)])
+
+    result = {
+        "backend": client.backend,
+        "model": client.model,
+        "n_samples": n,
+        "accuracy": round(float((y == pred).mean()), 4),
+        "macro_f1": round(macro_f1(y, pred), 4),
+        "evidence_traceable": f"{traceable}/{n}",
+        "evidence_spans": int(sum(len(r.get("evidence") or []) for r in preds)),
+        "evidence_by_reason": {
+            "violation_hit_spans": hit_spans,
+            "normal_statement_spans": normal_spans,
+            "fallback_first_segment_spans": fallback_spans,
+        },
+        "retries": int(sum(max(0, r.get("attempts", 1) - 1) for r in preds)),
+        "degraded": int(sum(1 for r in preds if r.get("degraded"))),
+        "labels": labels,
+        "confusion": confusion,
+        "note": "默认 mock 为离线规则替身，结果不代表 Qwen/DeepSeek 等真实在线模型成绩；"
+                "仓库未使用真实 API Key 做联网评测。",
+    }
+    log(f"审核 {n} 条：accuracy={result['accuracy']} macro_f1={result['macro_f1']} "
+        f"证据可回溯={result['evidence_traceable']} 重试={result['retries']} "
+        f"降级={result['degraded']}")
+    return result
+
+
 EXPERIMENTS = {
     "lr": ("lr_grid.json", exp_lr),
     "kmeans": ("kmeans_grid.json", exp_kmeans),
     "socialmf": ("socialmf_cold.json", exp_socialmf),
+    "audit": ("audit_eval.json", exp_audit),
 }
 
 
