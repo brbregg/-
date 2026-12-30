@@ -1,0 +1,8 @@
+{
+  "exp_id": "bench",
+  "seed": 42,
+  "n_requests": 100,
+  "n_warm_users": 50,
+  "n_batch_users": 20,
+  "n_batch_rounds": 20
+}

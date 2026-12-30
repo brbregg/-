@@ -1,0 +1,30 @@
+{
+  "exp_id": "diversity",
+  "seed": 42,
+  "status": "ok",
+  "error": null,
+  "elapsed_sec": 0.043,
+  "metrics": {
+    "k": 10,
+    "algorithms": {
+      "popularity": {
+        "coverage": 0.8833,
+        "ild": 0.4664,
+        "novelty": 1.595,
+        "category_entropy": 1.3141
+      },
+      "itemknn": {
+        "coverage": 1.0,
+        "ild": 0.3943,
+        "novelty": 1.8391,
+        "category_entropy": 1.0751
+      }
+    },
+    "definitions": {
+      "coverage": "Top-K 出现过的不同物品数 / 物品总数",
+      "ild": "列表内物品两两 (1 - 余弦相似度) 的平均值",
+      "novelty": "按训练集流行度计算的平均自信息 -log2((pop+1)/(n+1))",
+      "category_entropy": "Top-K 类别分布的香农熵"
+    }
+  }
+}

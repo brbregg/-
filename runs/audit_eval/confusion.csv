@@ -1,0 +1,5 @@
+actual\pred,abuse,ad,normal,privacy
+abuse,35,0,2,0
+ad,3,41,0,0
+normal,3,4,84,2
+privacy,1,1,0,24

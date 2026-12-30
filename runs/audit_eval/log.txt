@@ -1,0 +1,2 @@
+[22:35:06] experiment=audit seed=42 python=3.12.14 numpy=2.3.5
+[22:35:06] 审核 200 条：accuracy=0.92 macro_f1=0.9147 证据可回溯=200/200 重试=0 降级=0

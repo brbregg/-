@@ -1,0 +1,5 @@
+[22:35:40] experiment=bench seed=42 python=3.12.14 numpy=2.3.5
+[22:35:40] recompute(优化前对照): p95=0.705ms
+[22:35:40] compute(缓存未命中): p95=0.2ms
+[22:35:40] cache_hit(缓存命中): p95=0.173ms
+[22:35:41] batch(20 用户): p95=4.542ms, per_user=0.1767ms

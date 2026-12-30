@@ -1,0 +1,56 @@
+{
+  "exp_id": "audit_eval",
+  "seed": 42,
+  "status": "ok",
+  "error": null,
+  "elapsed_sec": 0.05,
+  "metrics": {
+    "backend": "mock",
+    "model": "mock-rule",
+    "n_samples": 200,
+    "accuracy": 0.92,
+    "macro_f1": 0.9147,
+    "evidence_traceable": "200/200",
+    "evidence_spans": 205,
+    "evidence_by_reason": {
+      "violation_hit_spans": 119,
+      "normal_statement_spans": 86,
+      "fallback_first_segment_spans": 0
+    },
+    "retries": 0,
+    "degraded": 0,
+    "labels": [
+      "abuse",
+      "ad",
+      "normal",
+      "privacy"
+    ],
+    "confusion": [
+      [
+        35,
+        0,
+        2,
+        0
+      ],
+      [
+        3,
+        41,
+        0,
+        0
+      ],
+      [
+        3,
+        4,
+        84,
+        2
+      ],
+      [
+        1,
+        1,
+        0,
+        24
+      ]
+    ],
+    "note": "默认 mock 为离线规则替身，结果不代表 Qwen/DeepSeek 等真实在线模型成绩；仓库未使用真实 API Key 做联网评测。"
+  }
+}

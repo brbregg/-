@@ -1,0 +1,45 @@
+{
+  "exp_id": "bench",
+  "seed": 42,
+  "status": "ok",
+  "error": null,
+  "elapsed_sec": 0.3,
+  "metrics": {
+    "scope": "服务端进程内计时，不含浏览器渲染与网络传输；cache_hit 含响应对象构造。",
+    "before_recompute": {
+      "n": 100,
+      "avg_ms": 0.487,
+      "p50_ms": 0.44,
+      "p95_ms": 0.705,
+      "max_ms": 1.656
+    },
+    "after_compute": {
+      "n": 100,
+      "avg_ms": 0.136,
+      "p50_ms": 0.125,
+      "p95_ms": 0.2,
+      "max_ms": 0.289
+    },
+    "after_cache_hit": {
+      "n": 100,
+      "avg_ms": 0.076,
+      "p50_ms": 0.108,
+      "p95_ms": 0.173,
+      "max_ms": 0.184
+    },
+    "batch": {
+      "n_users": 20,
+      "rounds": 20,
+      "total_ms": {
+        "n": 20,
+        "avg_ms": 3.534,
+        "p50_ms": 3.288,
+        "p95_ms": 4.542,
+        "max_ms": 4.685
+      },
+      "per_user_ms": 0.1767
+    },
+    "p95_speedup_recompute_to_cache_hit": 4.08,
+    "notes": "recompute 为优化前路径的对照（每请求重算打分矩阵）；compute 为优化后的首次构建，cache_hit 为相同用户再次请求。"
+  }
+}

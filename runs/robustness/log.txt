@@ -1,0 +1,2 @@
+[22:36:06] experiment=robustness seed=42 python=3.12.14 numpy=2.3.5
+[22:36:06] 审核扰动：clean_acc=0.92 attack_acc=0.675 defended_acc=0.92

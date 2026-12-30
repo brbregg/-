@@ -1,0 +1,25 @@
+{
+  "exp_id": "robustness",
+  "seed": 42,
+  "status": "ok",
+  "error": null,
+  "elapsed_sec": 0.064,
+  "metrics": {
+    "n_samples": 200,
+    "changed_samples": 90,
+    "clean": {
+      "accuracy": 0.92,
+      "macro_f1": 0.9147
+    },
+    "attacked": {
+      "accuracy": 0.675,
+      "macro_f1": 0.5055
+    },
+    "defended_normalize_spaces": {
+      "accuracy": 0.92,
+      "macro_f1": 0.9147
+    },
+    "escape_rate_on_clean_nonnormal": 0.5439,
+    "note": "这是对离线 mock 规则后端的扰动测试：在命中词中插入空格会让规则漏检；去掉空格可恢复。真实 LLM 的鲁棒性需另行用 API 采样验证。"
+  }
+}
