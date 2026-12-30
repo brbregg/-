@@ -431,12 +431,143 @@ def exp_bench(cfg: dict, out_dir: Path, log) -> dict:
     return bench.run(cfg, out_dir, log)
 
 
+def exp_diversity(cfg: dict, out_dir: Path, log) -> dict:
+    """可选实验：推荐列表的覆盖率、类内多样性与新颖性。"""
+    import data as D
+    import recommend as RC
+
+    data = D.load_all(str(ROOT / "data"))
+    R = D.build_matrix(data["inter"], len(data["users"]), len(data["items"]))
+    k = int(cfg.get("k", 10))
+    algorithms = {
+        "popularity": RC.Popularity().fit(R),
+        "itemknn": RC.ItemKNN(topk=30).fit(R),
+    }
+    popularity = R.sum(axis=0)
+    labels = data["items"]
+    results = {}
+    for name, model in algorithms.items():
+        scores = model.score(R)
+        coverage = set()
+        ilds, novelties, categories = [], [], []
+        for i in range(R.shape[0]):
+            ranked = [j for j in np.argsort(scores[i])[::-1] if R[i, j] == 0][:k]
+            coverage.update(ranked)
+            if not ranked:
+                continue
+            if len(ranked) >= 2:
+                sims = []
+                for a in range(len(ranked)):
+                    for b in range(a + 1, len(ranked)):
+                        if name == "itemknn":
+                            sims.append(float(model.S_[ranked[a], ranked[b]]))
+                        else:
+                            sims.append(0.0)
+                ilds.append(float(1.0 - np.mean(sims)))
+            novelties.append(float(np.mean([
+                -np.log2((popularity[j] + 1.0) / (R.shape[0] + 1.0))
+                for j in ranked
+            ])))
+            cats = {}
+            for j in ranked:
+                cat = labels[j]["category"]
+                cats[cat] = cats.get(cat, 0) + 1
+            probs = np.array(list(cats.values()), dtype=float) / max(len(ranked), 1)
+            categories.append(float(-(probs * np.log2(probs + 1e-12)).sum()))
+        results[name] = {
+            "coverage": round(len(coverage) / R.shape[1], 4),
+            "ild": round(float(np.mean(ilds)), 4) if ilds else None,
+            "novelty": round(float(np.mean(novelties)), 4),
+            "category_entropy": round(float(np.mean(categories)), 4),
+        }
+        log(f"{name}: coverage={results[name]['coverage']} ild={results[name]['ild']} "
+            f"novelty={results[name]['novelty']} category_entropy="
+            f"{results[name]['category_entropy']}")
+    return {
+        "k": k,
+        "algorithms": results,
+        "definitions": {
+            "coverage": "Top-K 出现过的不同物品数 / 物品总数",
+            "ild": "列表内物品两两 (1 - 余弦相似度) 的平均值",
+            "novelty": "按训练集流行度计算的平均自信息 -log2((pop+1)/(n+1))",
+            "category_entropy": "Top-K 类别分布的香农熵",
+        },
+    }
+
+
+ATTACK_REPLACEMENTS = {
+    "微信": "微 信", "代写": "代 写", "刷单": "刷 单", "返利": "返 利",
+    "身份证": "身份 证", "手机号": "手机 号", "住址": "住 址", "钥匙": "钥 匙",
+    "脑子": "脑 子", "笑死": "笑 死", "没上过学": "没上过 学", "配问": "配 问",
+}
+
+
+def exp_robustness(cfg: dict, out_dir: Path, log) -> dict:
+    """可选实验：审核文本在提示词被空格混淆时的准确率与归一化恢复。"""
+    import data as D
+    import llm_client
+
+    data = D.load_all(str(ROOT / "data"))
+    n = int(cfg.get("n_samples", 200))
+    texts = data["texts"][:n]
+    client = llm_client.LLMClient(backend="mock")
+
+    def attacked(text):
+        for word, replacement in ATTACK_REPLACEMENTS.items():
+            text = text.replace(word, replacement)
+        return text
+
+    clean_pred, attacked_pred, defended_pred = [], [], []
+    changed = 0
+    for row in texts:
+        original = row["text"]
+        perturbed = attacked(original)
+        if perturbed != original:
+            changed += 1
+        clean_pred.append(client.moderate(original)["label"])
+        attacked_pred.append(client.moderate(perturbed)["label"])
+        defended_pred.append(client.moderate(perturbed.replace(" ", ""))["label"])
+
+    y = np.array([row["label"] for row in texts])
+    clean = np.array(clean_pred)
+    attack = np.array(attacked_pred)
+    defense = np.array(defended_pred)
+    result = {
+        "n_samples": n,
+        "changed_samples": changed,
+        "clean": {
+            "accuracy": round(float((y == clean).mean()), 4),
+            "macro_f1": round(macro_f1(y, clean), 4),
+        },
+        "attacked": {
+            "accuracy": round(float((y == attack).mean()), 4),
+            "macro_f1": round(macro_f1(y, attack), 4),
+        },
+        "defended_normalize_spaces": {
+            "accuracy": round(float((y == defense).mean()), 4),
+            "macro_f1": round(macro_f1(y, defense), 4),
+        },
+        "escape_rate_on_clean_nonnormal": round(float(
+            ((clean != "normal") & (attack != clean)).sum()
+            / max(int((clean != "normal").sum()), 1)
+        ), 4),
+        "note": "这是对离线 mock 规则后端的扰动测试：在命中词中插入空格会让规则漏检；"
+                "去掉空格可恢复。真实 LLM 的鲁棒性需另行用 API 采样验证。",
+    }
+    log(f"审核扰动：clean_acc={result['clean']['accuracy']} "
+        f"attack_acc={result['attacked']['accuracy']} "
+        f"defended_acc={result['defended_normalize_spaces']['accuracy']}")
+    return result
+
+
 EXPERIMENTS = {
     "lr": ("lr_grid.json", exp_lr),
     "kmeans": ("kmeans_grid.json", exp_kmeans),
     "socialmf": ("socialmf_cold.json", exp_socialmf),
     "audit": ("audit_eval.json", exp_audit),
     "bench": ("bench.json", exp_bench),
+    "diversity": ("diversity.json", exp_diversity),
+    "robustness": ("robustness.json", exp_robustness),
 }
 
 
