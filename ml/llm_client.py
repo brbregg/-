@@ -14,6 +14,7 @@
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 
@@ -103,6 +104,7 @@ class LLMClient:
         self.model = model or os.getenv("LLM_MODEL") or default_model
         self.api_key = api_key or os.getenv("LLM_API_KEY", "EMPTY")
         self.calls = 0
+        self.fallback_hits = 0
 
     # ---------- 低层 ----------
     def chat(self, messages, temperature=0.2, max_tokens=512):
@@ -115,7 +117,8 @@ class LLMClient:
             data = _post_json(f"{self.base_url}/chat/completions", payload, self.api_key)
             return data["choices"][0]["message"]["content"]
         except (urllib.error.URLError, TimeoutError, KeyError, ValueError):
-            # 线上模型不可用时自动降级, 保证课堂演示不中断
+            # 线上模型不可用时自动降级到离线规则，保证课堂演示不中断。
+            self.fallback_hits += 1
             return self._mock(messages)
 
     def _mock(self, messages):
@@ -129,20 +132,57 @@ class LLMClient:
         return json.dumps({"label": label, "confidence": 0.62})
 
     # ---------- 业务方法 ----------
-    def moderate(self, text):
-        """输出严格 JSON: label / confidence / evidence。"""
-        raw = self.chat([
-            {"role": "system", "content": "你是校园社群内容审核员, 只输出 JSON, "
-                                          "字段为 label(normal/ad/abuse/privacy), "
-                                          "confidence(0-1), evidence(原文片段)。"},
-            {"role": "user", "content": text},
-        ])
-        try:
-            obj = json.loads(raw[raw.index("{"): raw.rindex("}") + 1])
-        except (ValueError, json.JSONDecodeError):
-            obj = {"label": "normal", "confidence": 0.0, "evidence": ""}
-        obj["evidence"] = extract_evidence(text, obj.get("label", "normal"))
-        return obj
+    def moderate(self, text, max_attempts=3):
+        """返回结构化审核结果；解析失败重试，最后离线降级并标记 degraded。"""
+        calls_before = self.fallback_hits
+        last_err = None
+        for attempt in range(1, max_attempts + 1):
+            try:
+                raw = self.chat([
+                    {"role": "system", "content": "你是校园社群内容审核员, 只输出 JSON, "
+                                                  "字段为 label(normal/ad/abuse/privacy), "
+                                                  "confidence(0-1), evidence(原文片段)。"},
+                    {"role": "user", "content": text},
+                ])
+                left, right = raw.find("{"), raw.rfind("}")
+                if left < 0 or right <= left:
+                    raise ValueError("响应中缺少 JSON 对象")
+                obj = json.loads(raw[left:right + 1])
+                label = str(obj.get("label", "")).strip().lower()
+                if label not in LABELS:
+                    raise ValueError(f"非法 label: {label!r}")
+                confidence = min(1.0, max(0.0, float(obj.get("confidence", 0.0))))
+                evidence = extract_evidence(text, label)
+                if not evidence:
+                    raise ValueError("无法从原文抽取证据")
+                degraded = self.fallback_hits > calls_before
+                return {
+                    "label": label,
+                    "confidence": round(confidence, 4),
+                    "evidence": evidence,
+                    "backend": "mock" if degraded else self.backend,
+                    "model": "mock-rule" if degraded else self.model,
+                    "requested_backend": self.backend,
+                    "degraded": degraded,
+                    "attempts": attempt,
+                }
+            except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+                last_err = exc
+                if attempt < max_attempts:
+                    time.sleep(0.05 * attempt)
+
+        label = _rule_label(text)
+        return {
+            "label": label,
+            "confidence": 0.0,
+            "evidence": extract_evidence(text, label),
+            "backend": "mock",
+            "model": "mock-rule",
+            "requested_backend": self.backend,
+            "degraded": True,
+            "attempts": max_attempts,
+            "error": f"{type(last_err).__name__}: {last_err}",
+        }
 
     def explain(self, user_id, item_title, reason):
         """把推荐依据改写成一句面向用户的解释。"""
