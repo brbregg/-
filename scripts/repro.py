@@ -150,8 +150,97 @@ def exp_lr(cfg: dict, out_dir: Path, log) -> dict:
     }
 
 
+def _user_features(d):
+    """用户画像四维：活跃度、平均停留、晚间占比、Web 端占比。"""
+    n = len(d["users"])
+    uid = {f"u{i + 1:04d}": i for i in range(n)}
+    count = np.zeros(n)
+    dwell = np.zeros(n)
+    evening = np.zeros(n)
+    web = np.zeros(n)
+    for row in d["inter"]:
+        i = uid[row["user_id"]]
+        count[i] += 1
+        dwell[i] += float(row["dwell_sec"])
+        web[i] += 1.0 if row["device"] == "web" else 0.0
+    for row in d["context"]:
+        i = uid[row["user_id"]]
+        evening[i] += 1.0 if int(row.get("is_evening", 0)) else 0.0
+    safe = np.maximum(count, 1)
+    X = np.stack([count, dwell / safe, evening / safe, web / safe], axis=1)
+    names = ["active_degree", "avg_dwell", "evening_ratio", "device_web_ratio"]
+    mu, sd = X.mean(axis=0), X.std(axis=0) + 1e-9
+    return (X - mu) / sd, names, mu, sd
+
+
+def exp_kmeans(cfg: dict, out_dir: Path, log) -> dict:
+    """K-Means 的 k 搜索：5 个 seed 重复并记录逐轮收敛曲线。"""
+    import cluster as CL
+    import data as D
+
+    data = D.load_all(str(ROOT / "data"))
+    X, names, mu, sd = _user_features(data)
+    log(f"用户画像矩阵 {X.shape[0]} x {X.shape[1]}，列={names}")
+
+    ks = [int(v) for v in cfg.get("k_values", [2, 3, 4, 5, 6, 7, 8])]
+    seeds = [int(v) for v in cfg.get("seeds", [42, 43, 44, 45, 46])]
+    grid, convergence = [], []
+    for k in ks:
+        silhouettes, inertias = [], []
+        for index, seed in enumerate(seeds):
+            if index == 0:
+                labels, centroids, inertia, history = CL.kmeans(
+                    X, k, seed=seed, record_history=True)
+                for row in history:
+                    convergence.append([
+                        k, seed, row["iter"], round(row["inertia"], 4),
+                        round(row["centroid_shift"], 6)
+                    ])
+            else:
+                labels, centroids, inertia = CL.kmeans(X, k, seed=seed)
+            silhouettes.append(CL.silhouette(X, labels))
+            inertias.append(inertia)
+        grid.append({
+            "k": k,
+            "silhouette_mean": round(float(np.mean(silhouettes)), 4),
+            "silhouette_std": round(float(np.std(silhouettes, ddof=1)), 4),
+            "inertia_mean": round(float(np.mean(inertias)), 1),
+        })
+        log(f"k={k:<3} silhouette={grid[-1]['silhouette_mean']}"
+            f"±{grid[-1]['silhouette_std']} inertia={grid[-1]['inertia_mean']}")
+
+    best = max(grid, key=lambda row: row["silhouette_mean"])
+    threshold = best["silhouette_mean"] - best["silhouette_std"]
+    chosen = min((row for row in grid if row["silhouette_mean"] >= threshold),
+                 key=lambda row: row["k"])
+    labels, centroids, _ = CL.kmeans(X, chosen["k"], seed=seeds[0])
+    sizes = {int(c): int((labels == c).sum()) for c in np.unique(labels)}
+    centroids_raw = {
+        int(c): {name: round(float(value), 3)
+                 for name, value in zip(names, centroids[c] * sd + mu)}
+        for c in np.unique(labels)
+    }
+    log(f"最优 k={best['k']} ({best['silhouette_mean']}±{best['silhouette_std']})；"
+        f"1-SE 规则选 k={chosen['k']}，簇大小 {sizes}")
+
+    write_csv(out_dir / "curve_silhouette.csv",
+              ["k", "silhouette_mean", "silhouette_std", "inertia_mean"],
+              [[r["k"], r["silhouette_mean"], r["silhouette_std"], r["inertia_mean"]]
+               for r in grid])
+    write_csv(out_dir / "curve_convergence.csv",
+              ["k", "seed", "iter", "inertia", "centroid_shift"], convergence)
+    return {
+        "grid": grid, "best": best, "chosen": chosen,
+        "features": names, "chosen_k_sizes": sizes,
+        "chosen_k_centroids_raw": centroids_raw,
+        "selection_rule": "1-SE：在 best_mean - best_std 以上选择 k 更小的配置",
+        "curves": ["curve_silhouette.csv", "curve_convergence.csv"],
+    }
+
+
 EXPERIMENTS = {
     "lr": ("lr_grid.json", exp_lr),
+    "kmeans": ("kmeans_grid.json", exp_kmeans),
 }
 
 
