@@ -1,0 +1,13 @@
+[22:32:40] experiment=socialmf seed=42 python=3.12.14 numpy=2.3.5
+[22:32:44] natural cold alpha=0.0  p10=0.0200
+[22:33:00] natural cold alpha=0.1  p10=0.0200
+[22:33:15] natural cold alpha=0.3  p10=0.0250
+[22:33:30] natural cold alpha=0.6  p10=0.0250
+[22:33:45] natural cold alpha=1.0  p10=0.0200
+[22:34:00] natural cold alpha=2.0  p10=0.0300
+[22:34:14] forced seed=42 socialmf=0.0250 neighbor=0.0800 neighbor+item=0.0550
+[22:34:29] forced seed=43 socialmf=0.0550 neighbor=0.0750 neighbor+item=0.0850
+[22:34:36] forced seed=44 socialmf=0.0450 neighbor=0.0850 neighbor+item=0.1200
+[22:34:38] forced seed=45 socialmf=0.0150 neighbor=0.0750 neighbor+item=0.0700
+[22:34:39] forced seed=46 socialmf=0.0300 neighbor=0.0700 neighbor+item=0.1000
+[22:34:39] 自然冷用户 20 人；ItemKNN=0.045 SocialMF=0.025；强制全冷 neighbor+item=0.086

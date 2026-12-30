@@ -1,0 +1,82 @@
+{
+  "exp_id": "lr_grid",
+  "seed": 42,
+  "status": "ok",
+  "error": null,
+  "elapsed_sec": 166.405,
+  "metrics": {
+    "grid": [
+      {
+        "C": 0.001,
+        "l2": 1000.0,
+        "lr": 0.0005,
+        "macro_f1_mean": 0.2496,
+        "macro_f1_std": 0.0241,
+        "accuracy_mean": 0.48,
+        "n_runs": 15
+      },
+      {
+        "C": 0.01,
+        "l2": 100.0,
+        "lr": 0.005,
+        "macro_f1_mean": 0.2674,
+        "macro_f1_std": 0.0381,
+        "accuracy_mean": 0.487,
+        "n_runs": 15
+      },
+      {
+        "C": 0.1,
+        "l2": 10.0,
+        "lr": 0.05,
+        "macro_f1_mean": 0.8964,
+        "macro_f1_std": 0.0244,
+        "accuracy_mean": 0.9041,
+        "n_runs": 15
+      },
+      {
+        "C": 1.0,
+        "l2": 1.0,
+        "lr": 0.2,
+        "macro_f1_mean": 0.9067,
+        "macro_f1_std": 0.0209,
+        "accuracy_mean": 0.9141,
+        "n_runs": 15
+      },
+      {
+        "C": 10.0,
+        "l2": 0.1,
+        "lr": 0.2,
+        "macro_f1_mean": 0.9004,
+        "macro_f1_std": 0.0216,
+        "accuracy_mean": 0.9096,
+        "n_runs": 15
+      }
+    ],
+    "best": {
+      "C": 1.0,
+      "l2": 1.0,
+      "lr": 0.2,
+      "macro_f1_mean": 0.9067,
+      "macro_f1_std": 0.0209,
+      "accuracy_mean": 0.9141,
+      "n_runs": 15
+    },
+    "chosen": {
+      "C": 0.1,
+      "l2": 10.0,
+      "lr": 0.05,
+      "macro_f1_mean": 0.8964,
+      "macro_f1_std": 0.0244,
+      "accuracy_mean": 0.9041,
+      "n_runs": 15
+    },
+    "selection_rule": "1-SE：在 best_mean - best_std 以上选择正则更强的配置",
+    "why_not_best": "最高均值配置为 C=1.0（l2=1.0），均值为 0.9067。所选配置 C=0.1（l2=10.0）的均值为 0.8964，相差 0.0103，位于最优配置 1 个标准差（0.0209）以内；因此按 1-SE 规则选择正则更强、形式更简单的配置，而不是盲目追求单次最高分。",
+    "n_features": 453,
+    "curves": [
+      "curve_grid.csv",
+      "curve_cv_raw.csv",
+      "curve_loss.csv"
+    ]
+  }
+}

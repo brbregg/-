@@ -1,0 +1,10 @@
+[22:29:38] experiment=kmeans seed=42 python=3.12.14 numpy=2.3.5
+[22:29:38] 用户画像矩阵 320 x 4，列=['active_degree', 'avg_dwell', 'evening_ratio', 'device_web_ratio']
+[22:29:38] k=2   silhouette=0.2485±0.069 inertia=1002.1
+[22:29:38] k=3   silhouette=0.26±0.0273 inertia=816.6
+[22:29:38] k=4   silhouette=0.2989±0.0029 inertia=644.8
+[22:29:38] k=5   silhouette=0.2819±0.0106 inertia=566.6
+[22:29:38] k=6   silhouette=0.2826±0.0173 inertia=509.1
+[22:29:39] k=7   silhouette=0.2742±0.0079 inertia=456.4
+[22:29:39] k=8   silhouette=0.2851±0.0104 inertia=409.4
+[22:29:39] 最优 k=4 (0.2989±0.0029)；1-SE 规则选 k=4，簇大小 {0: 111, 1: 52, 2: 91, 3: 66}

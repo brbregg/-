@@ -1,0 +1,41 @@
+{
+  "exp_id": "rec_compare",
+  "seed": 42,
+  "status": "ok",
+  "error": null,
+  "elapsed_sec": 5.367,
+  "metrics": {
+    "models": {
+      "popularity": {
+        "p@10": 0.1278,
+        "r@10": 0.4216,
+        "cold_p@10": 0.03,
+        "cold_users": 20,
+        "sec": 0.02
+      },
+      "itemknn": {
+        "p@10": 0.2153,
+        "r@10": 0.7103,
+        "cold_p@10": 0.045,
+        "cold_users": 20,
+        "sec": 0.01
+      },
+      "mf": {
+        "p@10": 0.1791,
+        "r@10": 0.5907,
+        "cold_p@10": 0.02,
+        "cold_users": 20,
+        "sec": 1.4
+      },
+      "socialmf": {
+        "p@10": 0.1856,
+        "r@10": 0.6124,
+        "cold_p@10": 0.025,
+        "cold_users": 20,
+        "sec": 3.89
+      }
+    },
+    "protocol": "按用户 8:2 留出（seed=42）；候选排除训练集已交互物品；冷用户按训练交互数 < 3 识别。",
+    "note": "SocialMF 已修正社交正则方向与邻居归一化；MF/SocialMF 的 SGD 使用更新前因子。"
+  }
+}

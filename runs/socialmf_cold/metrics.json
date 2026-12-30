@@ -1,0 +1,118 @@
+{
+  "exp_id": "socialmf_cold",
+  "seed": 42,
+  "status": "ok",
+  "error": null,
+  "elapsed_sec": 118.764,
+  "metrics": {
+    "natural_cold": {
+      "cold_users": 20,
+      "interaction_distribution": {
+        "0": 1,
+        "1": 9,
+        "2": 10
+      },
+      "itemknn_p10": 0.045,
+      "socialmf_p10": 0.025
+    },
+    "alpha_sweep": [
+      {
+        "alpha": 0.0,
+        "cold_p10": 0.02
+      },
+      {
+        "alpha": 0.1,
+        "cold_p10": 0.02
+      },
+      {
+        "alpha": 0.3,
+        "cold_p10": 0.025
+      },
+      {
+        "alpha": 0.6,
+        "cold_p10": 0.025
+      },
+      {
+        "alpha": 1.0,
+        "cold_p10": 0.02
+      },
+      {
+        "alpha": 2.0,
+        "cold_p10": 0.03
+      }
+    ],
+    "forced_cold": {
+      "socialmf": {
+        "mean": 0.034,
+        "std": 0.016,
+        "runs": [
+          0.025,
+          0.055,
+          0.045,
+          0.015,
+          0.03
+        ]
+      },
+      "neighbor_profile": {
+        "mean": 0.077,
+        "std": 0.0057,
+        "runs": [
+          0.08,
+          0.075,
+          0.085,
+          0.075,
+          0.07
+        ]
+      },
+      "neighbor_item_diffusion": {
+        "mean": 0.086,
+        "std": 0.0253,
+        "runs": [
+          0.055,
+          0.085,
+          0.12,
+          0.07,
+          0.1
+        ]
+      }
+    },
+    "given_baseline_requested": {
+      "popularity": {
+        "p@10": 0.1278,
+        "r@10": 0.4216,
+        "cold_p@10": 0.03,
+        "cold_users": 20,
+        "sec": 0.0
+      },
+      "itemknn": {
+        "p@10": 0.2153,
+        "r@10": 0.7103,
+        "cold_p@10": 0.045,
+        "cold_users": 20,
+        "sec": 0.0
+      },
+      "mf": {
+        "p@10": 0.1781,
+        "r@10": 0.5876,
+        "cold_p@10": 0.02,
+        "cold_users": 20,
+        "sec": 1.2
+      },
+      "socialmf": {
+        "p@10": 0.1422,
+        "r@10": 0.4691,
+        "cold_p@10": 0.01,
+        "cold_users": 20,
+        "sec": 1.4
+      }
+    },
+    "protocol": {
+      "natural": "按训练集交互数 < 3 识别自然冷用户；与 reports/recommend.json 口径一致。",
+      "forced": "每个 seed 随机抽 20 个用户，将其训练交互全部置零，仅保留社交边和留出测试集；报告 5 个 seed 的均值±样本标准差。"
+    },
+    "notes": "自然冷与强制全冷是两套人群与处理协议，数值不可直接互换；改进方案只用于冷用户，不改变温用户排序。",
+    "curves": [
+      "curve_alpha.csv"
+    ]
+  }
+}

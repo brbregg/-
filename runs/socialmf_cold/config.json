@@ -1,0 +1,13 @@
+{
+  "exp_id": "socialmf_cold",
+  "seed": 42,
+  "split_seed": 42,
+  "forced_n_cold": 20,
+  "forced_seeds": [
+    42,
+    43,
+    44,
+    45,
+    46
+  ]
+}
