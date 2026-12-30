@@ -24,21 +24,29 @@ class LogisticRegression:
     损失 = 交叉熵 + 0.5 * l2 * ||w||^2, 用全批量梯度下降优化。
     """
 
-    def __init__(self, lr=0.5, epochs=400, l2=0.01):
+    def __init__(self, lr=0.5, epochs=400, l2=0.01, log_every=0):
         self.lr, self.epochs, self.l2 = lr, epochs, l2
+        self.log_every = log_every
 
     def fit(self, X, y):
         self.n_cls_ = int(y.max()) + 1
         n, d = X.shape
         self.w_ = np.zeros((d, self.n_cls_))
         self.b_ = np.zeros(self.n_cls_)
+        self.history_ = []
         Y = _onehot(y, self.n_cls_)
-        for _ in range(self.epochs):
+        for epoch in range(self.epochs):
             P = _softmax(X @ self.w_ + self.b_)
             err = P - Y
-            # 权重衰减项保证参数不会无限增长
-            self.w_ -= self.lr * (X.T @ err + self.l2 * self.w_)
+            # 数据项与 L2 项统一按样本数平均，使 w 和 b 的有效学习率一致。
+            self.w_ -= self.lr * (X.T @ err / n + self.l2 * self.w_)
             self.b_ -= self.lr * err.mean(axis=0)
+            if self.log_every and epoch % self.log_every == 0:
+                ce = -(Y * np.log(P + 1e-12)).sum(axis=1).mean()
+                self.history_.append({
+                    "epoch": epoch,
+                    "loss": float(ce + 0.5 * self.l2 * float((self.w_ ** 2).sum())),
+                })
         return self
 
     def predict(self, X):
