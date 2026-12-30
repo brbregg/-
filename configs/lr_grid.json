@@ -1,0 +1,9 @@
+{
+  "exp_id": "lr_grid",
+  "seed": 42,
+  "cv_folds": 5,
+  "repeat": 3,
+  "epochs": 200,
+  "c_values": [0.001, 0.01, 0.1, 1.0, 10.0],
+  "lr_max": 0.2
+}
